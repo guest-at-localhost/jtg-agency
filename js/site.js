@@ -16,16 +16,31 @@
     gsap.registerPlugin(ScrollTrigger);
     ScrollTrigger.config({ ignoreMobileResize: true });
     if (window.Lenis && matchMedia('(hover: hover) and (pointer: fine)').matches) {
-      lenis = new Lenis({ lerp: 0.11 });
+      lenis = new Lenis({ lerp: 0.12, virtualScroll: calmWheel });
       lenis.on('scroll', ScrollTrigger.update);
       gsap.ticker.add(function (t) { lenis.raf(t * 1000); });
       gsap.ticker.lagSmoothing(0);
+      // The keyboard and the scrollbar take over at once. Otherwise the end of a wheel glide holds them back.
+      var settle = function () { if (lenis.isScrolling === 'smooth') lenis.scrollTo(lenis.scroll, { immediate: true, force: true }); };
+      window.addEventListener('keydown', function (e) { if (/^(End|Home|PageUp|PageDown|ArrowUp|ArrowDown| )$/.test(e.key)) settle(); }, true);
+      window.addEventListener('pointerdown', function (e) { if (e.clientX >= root.clientWidth) settle(); }, true);
     }
+  }
+
+  // Each wheel click moves a calm, even step. A hard spin can only get a little ahead of the page,
+  // so sections never fly past, and turning the wheel back answers at once.
+  function calmWheel(e) {
+    if (e.event.type !== 'wheel' || e.event.ctrlKey || !e.deltaY) return;
+    var step = Math.max(-80, Math.min(80, e.deltaY * 0.65));
+    var ahead = lenis.targetScroll - lenis.scroll, most = Math.min(210, window.innerHeight * 0.25);
+    var next = ahead * step < 0 ? step : Math.max(-most, Math.min(most, ahead + step));
+    // Never exactly 0: Lenis would hand that click back to the browser, which jumps a full step.
+    e.deltaY = next - ahead || (step > 0 ? 0.1 : -0.1);
   }
 
   function goTo(target) {
     var gap = target.id === 'home' || target.id === 'main' ? 0 : 1;
-    if (lenis) lenis.scrollTo(target.id === 'home' ? 0 : target, { offset: gap, duration: 1.5 });
+    if (lenis) lenis.scrollTo(target.id === 'home' ? 0 : target.getBoundingClientRect().top + window.pageYOffset + gap, { duration: 1.5 });
     else window.scrollTo({ top: target.id === 'home' ? 0 : target.getBoundingClientRect().top + window.pageYOffset + gap, behavior: still ? 'auto' : 'smooth' });
   }
   document.addEventListener('click', function (e) {
